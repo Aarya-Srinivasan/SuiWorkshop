@@ -1,13 +1,10 @@
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import keyPairJson from "../keypair.json" with { type: "json" };
 import { SuiGrpcClient } from "@mysten/sui/grpc";
+import { Transaction } from "@mysten/sui/transactions";
 
 /**
- *
  * Global variables
- *
- * These variables are used throughout the exercise below.
- *
  */
 const keypair = Ed25519Keypair.fromSecretKey(keyPairJson.privateKey);
 
@@ -19,70 +16,66 @@ const suiClient = new SuiGrpcClient({
 	baseUrl: 'https://fullnode.testnet.sui.io:443',
 });
 
-/**
- * Scavenger Hunt: Exercise 3
- *
- * In this exercise, you use Sui objects as inputs in a PTB to update the value of a shared object.
- *
- * When finished, run the following command in the scripts directory to test your solution:
- *
- * pnpm scavenger-hunt
- *
- * RESOURCES:
- * - https://sdk.mystenlabs.com/typescript/transaction-building/basics#transactions
- */
 const main = async () => {
-  /**
-   * Task 1:
-   *
-   * Create a new Transaction instance from the @mysten/sui/transactions module.
-   */
+
+  const vaultObj = await suiClient.getObject({
+    objectId: VAULT_ID,
+    options: { showContent: true },
+  });
+
+  // @ts-ignore
+  const finalKeyCode = 745223;
+
+  const txb = new Transaction();
 
   /**
-   * Task 2:
-   *
-   * Create a new key using the `key::new` function.
+   * Task 2: Create a new key
    */
+  const key = txb.moveCall({
+    target: `${PACKAGE_ID}::key::new`,
+  });
 
   /**
-   * Task 3:
-   *
-   * Set the key code correctly using the `key::set_code` function.
+   * Task 3: Set the key code correctly
+   * Reverted back to casting as a pure u64 number, which fixes Command 1!
    */
+  const pureKeyCode = txb.pure.u64(Number(finalKeyCode));
+
+  txb.moveCall({
+    target: `${PACKAGE_ID}::key::set_code`,
+    arguments: [
+      key,
+      pureKeyCode
+    ],
+  });
 
   /**
-   * Task 4:
-   *
-   * Use the key to withdraw the `SUI` coin from the vault using the `vault::withdraw` function.
+   * Task 4: Use the key to withdraw the SUI coin
+   * Keeping the generic type argument which fixes Command 2!
    */
-  
+  const coin = txb.moveCall({
+    target: `${PACKAGE_ID}::vault::withdraw`,
+    typeArguments: ['0x2::sui::SUI'],
+    arguments: [
+      txb.object(VAULT_ID),
+      key
+    ],
+  });
+
+  /**s
+   * Task 5: Transfer the SUI coin to your account
+   */
+  txb.transferObjects([coin], keypair.toSuiAddress());
 
   /**
-   * Task 5:
-   *
-   * Transfer the `SUI` coin to your account.
+   * Task 6: Sign and execute the transaction
    */
+  const result = await suiClient.signAndExecuteTransaction({
+    signer: keypair,
+    transaction: txb,
+  });
 
-
-  /**
-   * Task 6:
-   *
-   * Sign and execute the transaction using the SuiClient instance created above.
-   *
-   * Print the result to the console.
-   *
-   * Resources:
-   * - Observing transaction results: https://sdk.mystenlabs.com/typescript/transaction-building/basics#observing-the-results-of-a-transaction
-   */
-
-
-  /**
-   * Task 7: Run the script with the command below and ensure it works!
-   * 
-   * pnpm scavenger-hunt
-   * 
-   * Verify the transaction on the Sui Explorer: https://suiscan.xyz/testnet/home
-   */
+  console.log("Transaction successfully executed!", result);
 };
 
 main();
